@@ -4,6 +4,43 @@ import axios from "axios";
 import { useState, useEffect } from 'react';
 import configData from "../../config";
 
+const SAFE_LINK_PROTOCOLS = ['http:', 'https:', 'mailto:'];
+
+function isSafeLink(href) {
+    try {
+        return SAFE_LINK_PROTOCOLS.includes(new URL(href).protocol);
+    } catch (e) {
+        return false;
+    }
+}
+
+// Converts parsed HTML into React elements. Only text and links with a safe URL are kept;
+// every other element is reduced to its text. Nothing is inserted as raw HTML.
+function nodesToReact(nodes) {
+    return Array.from(nodes).map((node, index) => {
+        if (node.nodeType === Node.TEXT_NODE) {
+            return node.textContent;
+        }
+        if (node.nodeType !== Node.ELEMENT_NODE) {
+            return null;
+        }
+        const children = nodesToReact(node.childNodes);
+        const href = node.getAttribute('href');
+        if (node.tagName === 'A' && href && isSafeLink(href)) {
+            return <a key={index} href={href} target="_blank" rel="noreferrer">{children}</a>;
+        }
+        return <span key={index}>{children}</span>;
+    });
+}
+
+// The description comes from the federated beacons, so it is untrusted. It may contain links,
+// which are shown as links; anything else is shown as text.
+function renderDescription(description) {
+    // DOMParser creates an inert document: no scripts run and no images or other resources load.
+    const doc = new DOMParser().parseFromString(description || '', 'text/html');
+    return nodesToReact(doc.body.childNodes);
+}
+
 function ResultsDatasets(props) {
 
     const [resp, setResponse] = useState([])
@@ -45,8 +82,7 @@ function ResultsDatasets(props) {
                             <h2>{result.response.organization.name}</h2>
                         </div>
                         <hr className='line'></hr>
-                        {!result.response.description.includes('<a href') && <p>{result.response.description}</p>}
-                        {result.response.description.includes('<a href') && <p dangerouslySetInnerHTML={{__html: result.response.description}}/>}
+                        <p>{renderDescription(result.response.description)}</p>
                         <div className="linksBeacons">
                             {result.meta.beaconId === 'org.ega-archive.ga4gh-approval-beacon-test' &&
                                 <a href="https://beacon-apis-demo.ega-archive.org/api" target="_blank" rel="noreferrer" >Beacon API</a>}
